@@ -1,5 +1,5 @@
 /*
- * Jellyfin Slideshow by M0RPH3US v6.1.3
+ * Jellyfin Slideshow by M0RPH3US v6.1.5
  */
 
 const CONFIG = {
@@ -250,13 +250,19 @@ const applyConfig = (source, options = {}) => {
   for (const [rawKey, value] of Object.entries(source)) {
     if (rawKey === "lock" || rawKey === "__v") continue;
 
-    if (rawKey === "IMAGE_SVG" || rawKey === "ImageSvgs" || rawKey === "imageSvgs") {
+    if (
+      rawKey === "IMAGE_SVG" ||
+      rawKey === "ImageSvgs" ||
+      rawKey === "imageSvgs"
+    ) {
       if (trusted && applyImageSvgOverrides(value)) changed.push("IMAGE_SVG");
       continue;
     }
 
     const key =
-      rawKey in CONFIG ? rawKey : rawKey.charAt(0).toLowerCase() + rawKey.slice(1);
+      rawKey in CONFIG
+        ? rawKey
+        : rawKey.charAt(0).toLowerCase() + rawKey.slice(1);
 
     if (!(key in CONFIG)) continue;
     if (!trusted && lockedConfigKeys.has(key)) continue;
@@ -297,7 +303,6 @@ const readStoredConfig = () => {
     }
     return parsed;
   } catch {
-
     return null;
   }
 };
@@ -310,9 +315,7 @@ const saveStoredConfig = (patch) => {
   };
   try {
     localStorage.setItem(STORED_CONFIG_KEY, JSON.stringify(next));
-  } catch {
-
-  }
+  } catch {}
   return next;
 };
 
@@ -346,6 +349,16 @@ const setConfig = (patch) => {
     STATE.slideshow.slideInterval.interval = CONFIG.shuffleInterval;
   }
 
+  if (changed.includes("syncPageBackdrop")) {
+    if (CONFIG.syncPageBackdrop && VisibilityObserver.wasVisible) {
+      PageBackdrop.update(
+        STATE.slideshow.itemIds[STATE.slideshow.currentSlideIndex],
+      );
+    } else {
+      PageBackdrop.clear();
+    }
+  }
+
   if (changed.some((key) => STRUCTURAL_CONFIG_KEYS.has(key))) {
     resetSlideshowState();
     bootstrap();
@@ -356,9 +369,7 @@ const setConfig = (patch) => {
 const clearStoredConfig = () => {
   try {
     localStorage.removeItem(STORED_CONFIG_KEY);
-  } catch {
-
-  }
+  } catch {}
 };
 
 applyConfig(window.MediaBarConfig, {
@@ -372,6 +383,32 @@ const CONFIG_SERVER_DEFAULTS = JSON.parse(JSON.stringify(CONFIG));
 
 applyConfig(readStoredConfig(), { label: "localStorage" });
 applyConfig(readUrlConfig(), { label: "url" });
+
+const adoptServerConfig = (key, value) => {
+  if (key === "IMAGE_SVG") {
+    applyImageSvgOverrides(value);
+    return;
+  }
+
+  if (!(key in CONFIG) || value === -1) return;
+
+  const clean = validateConfigValue(key, value);
+  if (clean === null) return;
+
+  CONFIG_SERVER_DEFAULTS[key] = clean;
+
+  const viewer = { ...readStoredConfig(), ...readUrlConfig() };
+  if (key in viewer && !lockedConfigKeys.has(key)) return;
+  CONFIG[key] = clean;
+};
+
+const CONFIG_HANDLE = new Proxy(CONFIG, {
+  set(target, key, value) {
+    if (typeof key === "string") adoptServerConfig(key, value);
+
+    return true;
+  },
+});
 
 const STATE = {
   jellyfinData: {
@@ -419,15 +456,12 @@ const STATE = {
   },
 };
 
-// YouTube loads its caption module once playback starts, so this runs on ready and again on play.
 const hideTrailerCaptions = (player) => {
   if (CONFIG.trailerCaptions) return;
   try {
     player.unloadModule("captions");
     player.unloadModule("cc");
-  } catch (err) {
-    // player not ready or no caption module: nothing to hide
-  }
+  } catch (err) {}
 };
 
 const loadYouTubeAPI = () => {
@@ -484,19 +518,18 @@ const loadYouTubeAPI = () => {
 const mark = (name) => {
   try {
     performance.mark(`sspure:${name}`);
-  } catch (error) {
-
-  }
+  } catch (error) {}
 };
 
 const markJellyfinHomeRender = () => {
-
   if (!CONFIG.measureStartup) return;
   if (STATE.slideshow.homeRenderWatched) return;
   STATE.slideshow.homeRenderWatched = true;
 
   const alreadyRendered = () =>
-    document.querySelector(".homeSectionsContainer .sectionTitle, .homeSectionsContainer .card");
+    document.querySelector(
+      ".homeSectionsContainer .sectionTitle, .homeSectionsContainer .card",
+    );
 
   if (alreadyRendered()) {
     mark("jellyfin-home-rows");
@@ -518,10 +551,10 @@ const isUserLoggedIn = () => {
     const apiClient = window.ApiClient;
     return Boolean(
       apiClient &&
-        typeof apiClient.isLoggedIn === "function" &&
-        apiClient.isLoggedIn() &&
-        apiClient.accessToken() &&
-        apiClient.getCurrentUserId(),
+      typeof apiClient.isLoggedIn === "function" &&
+      apiClient.isLoggedIn() &&
+      apiClient.accessToken() &&
+      apiClient.getCurrentUserId(),
     );
   } catch (error) {
     console.error("Error checking login status:", error);
@@ -534,10 +567,10 @@ const hasUsableCredentials = () => {
     const apiClient = window.ApiClient;
     return Boolean(
       apiClient &&
-        typeof apiClient.accessToken === "function" &&
-        apiClient.accessToken() &&
-        apiClient.serverAddress() &&
-        apiClient.getCurrentUserId(),
+      typeof apiClient.accessToken === "function" &&
+      apiClient.accessToken() &&
+      apiClient.serverAddress() &&
+      apiClient.getCurrentUserId(),
     );
   } catch (error) {
     return false;
@@ -571,7 +604,6 @@ const readStoredCredentials = () => {
 
 const initJellyfinData = () => {
   try {
-
     if (hasUsableCredentials()) {
       const apiClient = window.ApiClient;
       STATE.jellyfinData = {
@@ -586,7 +618,6 @@ const initJellyfinData = () => {
       };
       STATE.slideshow.startedFromStoredCredentials = false;
     } else {
-
       const stored = readStoredCredentials();
       if (!stored) return false;
 
@@ -605,8 +636,8 @@ const initJellyfinData = () => {
 
     return Boolean(
       STATE.jellyfinData.userId &&
-        STATE.jellyfinData.accessToken &&
-        STATE.jellyfinData.serverAddress,
+      STATE.jellyfinData.accessToken &&
+      STATE.jellyfinData.serverAddress,
     );
   } catch (error) {
     console.error("Error reading Jellyfin client data:", error);
@@ -794,7 +825,6 @@ const waitForSignIn = () => {
     const started = Date.now();
 
     const tick = () => {
-
       if (isUserLoggedIn() || readStoredCredentials()) {
         mark("credentials-available");
         resolve();
@@ -884,7 +914,6 @@ const watchForSignOut = () => {
 bootstrap();
 
 const SlideUtils = {
-
   shuffleArray(array) {
     const newArray = [...array];
     for (let i = newArray.length - 1; i > 0; i--) {
@@ -949,7 +978,6 @@ const SlideUtils = {
       } else if (key.startsWith("on") && typeof value === "function") {
         element.addEventListener(key.slice(2), value);
       } else if (typeof value === "boolean") {
-
         element[key] = value;
       } else {
         element.setAttribute(key, value);
@@ -1051,7 +1079,6 @@ const createLocalPlayer = (video) => ({
   isLocal: true,
   element: video,
   playVideo() {
-
     const started = video.play();
     if (started && typeof started.catch === "function") {
       started.catch(() => {
@@ -1065,9 +1092,7 @@ const createLocalPlayer = (video) => ({
   seekTo(seconds) {
     try {
       video.currentTime = seconds || 0;
-    } catch (error) {
-
-    }
+    } catch (error) {}
   },
   mute() {
     video.muted = true;
@@ -1087,9 +1112,7 @@ const createLocalPlayer = (video) => ({
       video.removeAttribute("src");
       video.load();
       video.remove();
-    } catch (error) {
-
-    }
+    } catch (error) {}
   },
 });
 
@@ -1379,10 +1402,8 @@ const LocalizationUtils = {
 };
 
 const ApiUtils = {
-
   itemFieldsQuery() {
     return [
-
       "fields=Overview,Genres,Taglines,RemoteTrailers,ChildCount,LocalTrailerCount",
       "enableUserData=true",
       "enableImageTypes=Backdrop,Logo,Primary",
@@ -1405,7 +1426,9 @@ const ApiUtils = {
         if (response.status === 401 || response.status === 403) {
           STATE.slideshow.credentialsRejected = true;
         }
-        console.warn(`Slideshow: could not load listed items (${response.status}).`);
+        console.warn(
+          `Slideshow: could not load listed items (${response.status}).`,
+        );
         return [];
       }
 
@@ -1418,11 +1441,9 @@ const ApiUtils = {
   },
 
   async getSkipSegments(videoId) {
-
     if (!CONFIG.enableSponsorBlock) return 0;
 
     try {
-
       const categories = '["intro"]';
       const response = await fetch(
         `https://sponsor.ajay.app/api/skipSegments?videoID=${videoId}&categories=${categories}`,
@@ -1451,7 +1472,6 @@ const ApiUtils = {
       const response = await fetch(listFileName);
 
       if (!response.ok) {
-
         if (response.status !== 404) {
           console.warn(
             `Slideshow: list.txt returned ${response.status}; using library items.`,
@@ -1486,7 +1506,6 @@ const ApiUtils = {
 
         .filter((line) => line && !line.startsWith("#"))
         .forEach((line) => {
-
           if (/^[0-9a-f-]{32,36}$/i.test(line)) {
             ids.push(line);
             return;
@@ -1573,7 +1592,6 @@ const ApiUtils = {
     );
 
     if (!response.ok) {
-
       if (response.status === 401 || response.status === 403) {
         STATE.slideshow.credentialsRejected = true;
         console.warn(
@@ -1590,7 +1608,9 @@ const ApiUtils = {
 
     const { Items: items = [] } = await response.json();
 
-    const withLogos = items.filter((item) => item.ImageTags && item.ImageTags.Logo);
+    const withLogos = items.filter(
+      (item) => item.ImageTags && item.ImageTags.Logo,
+    );
 
     if (library) withLogos.forEach((item) => (item.LibraryId = library.Id));
 
@@ -1848,7 +1868,6 @@ const ApiUtils = {
 };
 
 class SlideTimer {
-
   constructor(callback, interval) {
     this.callback = callback;
     this.interval = interval;
@@ -2009,7 +2028,8 @@ const PageBackdrop = {
   getSurface() {
     const bg = document.querySelector(".backgroundContainer");
     if (!bg) return null;
-    if (document.querySelector(".backdropContainer .backdropImage")) return null;
+    if (document.querySelector(".backdropContainer .backdropImage"))
+      return null;
     return bg;
   },
 
@@ -2082,7 +2102,6 @@ const PageBackdrop = {
     if (this.observer) return;
 
     this.observer = new MutationObserver(() => {
-
       if (this.isWriting) return;
 
       this.isWriting = true;
@@ -2103,7 +2122,10 @@ const PageBackdrop = {
   },
 
   update(itemId) {
-    if (!CONFIG.syncPageBackdrop) return;
+    if (!CONFIG.syncPageBackdrop) {
+      if (this.currentItemId || this.surface || this.observer) this.clear();
+      return;
+    }
 
     const item = STATE.slideshow.loadedItems[itemId];
 
@@ -2170,7 +2192,6 @@ const PageBackdrop = {
 };
 
 const SlideCreator = {
-
   buildImageUrl(item, imageType, index, serverAddress, quality) {
     const itemId = item.Id;
     let tag = null;
@@ -2287,7 +2308,6 @@ const SlideCreator = {
       !isDataSaverOn() &&
       trailersAllowedFor(item)
     ) {
-
       hasLocalTrailer =
         CONFIG.preferLocalTrailers && (item.LocalTrailerCount || 0) > 0;
       videoId = hasLocalTrailer
@@ -2343,7 +2363,6 @@ const SlideCreator = {
         BlurHash.forItem(item, "Backdrop", backdropTag),
       );
       if (placeholder) {
-
         backdrop.style.backgroundImage = `url("${placeholder}")`;
         backdrop.classList.add("awaiting-image");
         const reveal = () => backdrop.classList.remove("awaiting-image");
@@ -2471,7 +2490,6 @@ const SlideCreator = {
     });
 
     if (isMarqueeLayout()) {
-
       const rail = SlideUtils.createElement("div", {
         className: "spec-rail",
       });
@@ -2489,7 +2507,6 @@ const SlideCreator = {
         buttonContainer,
       );
     } else if (isPlateLayout()) {
-
       const position = STATE.slideshow.itemIds.indexOf(itemId);
       const eyebrow = SlideUtils.createElement(
         "div",
@@ -2516,7 +2533,9 @@ const SlideCreator = {
     slide.append(backdropContainer);
 
     if (isPlateLayout()) {
-      slide.appendChild(SlideUtils.createElement("div", { className: "plate" }));
+      slide.appendChild(
+        SlideUtils.createElement("div", { className: "plate" }),
+      );
     }
 
     slide.append(gradientOverlay, featuredContent, content);
@@ -2638,7 +2657,6 @@ const SlideCreator = {
       );
     }
     if (typeof item.CriticRating === "number") {
-
       const tomato =
         item.CriticRating < 60
           ? CONFIG.IMAGE_SVG.rottenTomato
@@ -2656,7 +2674,6 @@ const SlideCreator = {
             );
       push("runtime", `${item.ChildCount} ${seasonText}`);
     } else if (typeof item.RunTimeTicks === "number" && item.RunTimeTicks > 0) {
-
       const totalMinutes = Math.round(item.RunTimeTicks / 600000000);
       const hours = Math.floor(totalMinutes / 60);
       const minutes = totalMinutes % 60;
@@ -2732,11 +2749,7 @@ const SlideCreator = {
       const year = new Date(premiereDate).getFullYear();
       if (!Number.isNaN(year)) {
         fields.push(
-          SlideUtils.createElement(
-            "div",
-            { className: "date" },
-            String(year),
-          ),
+          SlideUtils.createElement("div", { className: "date" }, String(year)),
         );
       }
     }
@@ -2799,7 +2812,6 @@ const SlideCreator = {
   },
 
   createPlayButton(itemId) {
-
     const button = SlideUtils.createElement("button", {
       className: "detailButton btnPlay play-button",
       tabIndex: "0",
@@ -2920,7 +2932,6 @@ const SlideCreator = {
           STATE.slideshow.players[itemId] = createLocalPlayer(video);
           STATE.slideshow.slideVideoIds[itemId] = `local:${itemId}`;
         } else {
-
           STATE.slideshow.slideVideoIds[itemId] = null;
         }
       } else if (videoId) {
@@ -2947,7 +2958,8 @@ const SlideCreator = {
               },
               events: {
                 onStateChange: (e) => {
-                  if (e.data === YT.PlayerState.PLAYING) hideTrailerCaptions(e.target);
+                  if (e.data === YT.PlayerState.PLAYING)
+                    hideTrailerCaptions(e.target);
                   SlideshowManager.onPlayerStateChange(
                     e,
                     itemId,
@@ -2976,7 +2988,6 @@ const SlideCreator = {
 };
 
 const SlideshowManager = {
-
   createPaginationDots() {
     const container = SlideUtils.getOrCreateSlidesContainer();
 
@@ -3053,7 +3064,6 @@ const SlideshowManager = {
     if (!bar) return;
 
     if (!running) {
-
       const current = getComputedStyle(bar).width;
       bar.style.transition = "none";
       bar.style.width = current;
@@ -3064,10 +3074,7 @@ const SlideshowManager = {
     if (!container) return;
     const done = bar.getBoundingClientRect().width;
     const total = container.getBoundingClientRect().width || 1;
-    const remaining = Math.max(
-      0,
-      CONFIG.shuffleInterval * (1 - done / total),
-    );
+    const remaining = Math.max(0, CONFIG.shuffleInterval * (1 - done / total));
     bar.style.transition = `width ${remaining}ms linear`;
     bar.style.width = "100%";
   },
@@ -3110,7 +3117,7 @@ const SlideshowManager = {
     );
 
     const dotsHeight = dots.getBoundingClientRect().height || 6;
-    const rows = document.querySelector(".homeSectionsContainer");
+    const rows = LayoutSync.visible(".homeSectionsContainer");
     const rowsTop = rows
       ? rows.getBoundingClientRect().top - containerTop
       : Infinity;
@@ -3246,8 +3253,8 @@ const SlideshowManager = {
     fallbackToTimer();
 
     function fallbackToTimer() {
-      if (!STATE.slideshow.isPaused && STATE.slideshow.slideInterval) {
-        STATE.slideshow.slideInterval.start();
+      if (!STATE.slideshow.isPaused) {
+        SlideshowManager.ensureSlideTimer()?.start();
       }
     }
 
@@ -3272,11 +3279,9 @@ const SlideshowManager = {
   },
 
   startTrailer(index, itemId, resumeTimer) {
-
     if (STATE.slideshow.currentSlideIndex !== index) return;
 
     if (STATE.slideshow.isPaused || !VisibilityObserver.wasVisible) {
-
       return;
     }
 
@@ -3344,9 +3349,7 @@ const SlideshowManager = {
           player.pauseVideo();
           if (typeof player.seekTo === "function") player.seekTo(0);
         }
-      } catch (error) {
-
-      }
+      } catch (error) {}
     });
 
     document.querySelectorAll("#slides-container .slide").forEach((slide) => {
@@ -3475,7 +3478,6 @@ const SlideshowManager = {
   SESSION_ORDER_KEY: "slideshowpure_order",
 
   applySessionOrder(items) {
-
     if (!CONFIG.rememberOrderForSession) {
       return SlideUtils.mixTypesInHead(
         SlideUtils.shuffleArray(items),
@@ -3490,9 +3492,7 @@ const SlideshowManager = {
 
       if (Array.isArray(stored?.ids) && stored.ids.length) {
         const byId = new Map(items.map((item) => [item.Id, item]));
-        const ordered = stored.ids
-          .map((id) => byId.get(id))
-          .filter(Boolean);
+        const ordered = stored.ids.map((id) => byId.get(id)).filter(Boolean);
 
         const known = new Set(ordered.map((item) => item.Id));
         const added = items.filter((item) => !known.has(item.Id));
@@ -3507,9 +3507,7 @@ const SlideshowManager = {
           return result;
         }
       }
-    } catch (error) {
-
-    }
+    } catch (error) {}
 
     const shuffled = SlideUtils.mixTypesInHead(
       SlideUtils.shuffleArray(items),
@@ -3526,9 +3524,7 @@ const SlideshowManager = {
         this.SESSION_ORDER_KEY,
         JSON.stringify({ ids: items.map((item) => item.Id), index }),
       );
-    } catch (error) {
-
-    }
+    } catch (error) {}
   },
 
   persistSessionIndex(index) {
@@ -3540,9 +3536,7 @@ const SlideshowManager = {
       if (!stored?.ids) return;
       stored.index = index;
       sessionStorage.setItem(this.SESSION_ORDER_KEY, JSON.stringify(stored));
-    } catch (error) {
-
-    }
+    } catch (error) {}
   },
 
   initHoverPause() {
@@ -3644,7 +3638,9 @@ const SlideshowManager = {
         return;
       }
 
-      const buttonRow = container.querySelector(".slide.active .button-container");
+      const buttonRow = container.querySelector(
+        ".slide.active .button-container",
+      );
       const focusedButton =
         buttonRow && buttonRow.contains(active) ? active : null;
 
@@ -3671,7 +3667,6 @@ const SlideshowManager = {
           break;
 
         case "Enter":
-
           if (!focusedButton && active === container) {
             container.querySelector(".slide.active .play-button")?.click();
             event.preventDefault();
@@ -3694,15 +3689,12 @@ const SlideshowManager = {
   },
 
   onTrailerPlaying(itemId, trailerContainer) {
-
     const currentItemId =
       STATE.slideshow.itemIds[STATE.slideshow.currentSlideIndex];
     if (itemId !== currentItemId) {
       try {
         STATE.slideshow.players[itemId]?.pauseVideo();
-      } catch (error) {
-
-      }
+      } catch (error) {}
       this.setTrailerVisible(itemId, trailerContainer, false);
       return;
     }
@@ -3736,7 +3728,7 @@ const SlideshowManager = {
       return;
     }
 
-    const timer = STATE.slideshow.slideInterval;
+    const timer = this.ensureSlideTimer();
     if (!timer || timer.timerId || timer.resumeId) return;
 
     timer.start();
@@ -3759,7 +3751,6 @@ const SlideshowManager = {
       event.data === YTRef.PlayerState.PAUSED ||
       event.data === YTRef.PlayerState.CUED
     ) {
-
       const currentItemId =
         STATE.slideshow.itemIds[STATE.slideshow.currentSlideIndex];
       if (itemId !== currentItemId) return;
@@ -3833,17 +3824,8 @@ const SlideshowManager = {
 
       this.createPaginationDots();
 
-      STATE.slideshow.slideInterval = new SlideTimer(() => {
-        if (
-          !STATE.slideshow.isPaused &&
-          !STATE.slideshow.isVideoPlaying &&
-          VisibilityObserver.wasVisible
-        ) {
-          this.nextSlide();
-        }
-      }, CONFIG.shuffleInterval);
+      STATE.slideshow.slideInterval = this.createSlideTimer();
       STATE.slideshow.slideInterval.stop();
-      STATE.slideshow.slideInterval = null; // Ensure that updateCurrentSlide doesn't restart the timer
 
       await this.updateCurrentSlide(STATE.slideshow.resumeIndex || 0);
     } catch (error) {
@@ -3851,6 +3833,48 @@ const SlideshowManager = {
     } finally {
       STATE.slideshow.isLoading = false;
     }
+  },
+
+  normalizeSlideInterval() {
+    const interval =
+      validateConfigValue("shuffleInterval", CONFIG.shuffleInterval) ??
+      CONFIG_SERVER_DEFAULTS.shuffleInterval;
+    if (interval !== CONFIG.shuffleInterval) {
+      console.warn(
+        "[slideshow] shuffleInterval",
+        CONFIG.shuffleInterval,
+        "is out of range; using",
+        interval,
+      );
+      CONFIG.shuffleInterval = interval;
+    }
+    return interval;
+  },
+
+  createSlideTimer() {
+    return new SlideTimer(() => {
+      if (
+        !STATE.slideshow.isPaused &&
+        !STATE.slideshow.isVideoPlaying &&
+        VisibilityObserver.wasVisible
+      ) {
+        this.nextSlide();
+      }
+    }, this.normalizeSlideInterval());
+  },
+
+  ensureSlideTimer() {
+    if (!STATE.slideshow.totalItems) return null;
+
+    const interval = this.normalizeSlideInterval();
+    let timer = STATE.slideshow.slideInterval;
+    if (!timer) {
+      timer = STATE.slideshow.slideInterval = this.createSlideTimer();
+      timer.stop();
+    } else if (!timer.timerId && !timer.resumeId) {
+      timer.interval = interval;
+    }
+    return timer;
   },
 };
 
@@ -3865,9 +3889,19 @@ const LayoutSync = {
     return true;
   },
 
+  visible(selector) {
+    for (const el of document.querySelectorAll(selector)) {
+      if (el.getClientRects().length) return el;
+    }
+    return null;
+  },
+
   update() {
-    const page = document.querySelector(".page");
+    const rows = this.visible(".homeSectionsContainer");
+    const page = rows?.closest(".page");
     if (!page) return;
+
+    this.observeRows(rows, page);
 
     const offset = Math.max(
       0,
@@ -3878,7 +3912,6 @@ const LayoutSync = {
 
     let moved = this.publish("--slideshow-page-offset", `${offset}px`);
 
-    const rows = document.querySelector(".homeSectionsContainer");
     const stage = document.getElementById("slides-container");
     if (rows && stage) {
       const rowsTop = Math.round(
@@ -3899,39 +3932,32 @@ const LayoutSync = {
 
     window.addEventListener("resize", () => this.update(), { passive: true });
     window.addEventListener("hashchange", () => this.update());
+    document.addEventListener("viewshow", () => this.update());
 
     document.fonts?.ready?.then(() => this.update()).catch(() => {});
 
-    const ready = () =>
-      document.querySelector(".page") &&
-      document.querySelector(".homeSectionsContainer");
-
-    if (ready()) {
-      this.observeRows();
-      return;
-    }
+    if (this.observedRows) return;
 
     const observer = new MutationObserver(() => {
-      if (!ready()) return;
+      if (!this.visible(".homeSectionsContainer")) return;
       this.update();
-      this.observeRows();
       observer.disconnect();
     });
     observer.observe(document.body, { childList: true, subtree: true });
     setTimeout(() => observer.disconnect(), 30000);
   },
 
-  observeRows() {
-    if (this.rowsObserver || typeof ResizeObserver === "undefined") return;
+  observeRows(rows, page) {
+    if (!rows || rows === this.observedRows) return;
+    if (typeof ResizeObserver === "undefined") return;
 
-    const rows = document.querySelector(".homeSectionsContainer");
-    if (!rows) return;
-
-    this.rowsObserver = new ResizeObserver(() => this.update());
+    this.rowsObserver ||= new ResizeObserver(() => this.update());
+    this.rowsObserver.disconnect();
+    this.observedRows = rows;
     this.rowsObserver.observe(rows);
-
-    const page = document.querySelector(".page");
     if (page) this.rowsObserver.observe(page);
+    const spacer = page?.closest("main")?.previousElementSibling;
+    if (spacer) this.rowsObserver.observe(spacer);
   },
 };
 
@@ -3953,7 +3979,6 @@ const SettingsPanel = {
       ],
     },
     {
-
       key: "contentMode",
       label: "Display",
       type: "choice",
@@ -3983,7 +4008,6 @@ const SettingsPanel = {
       },
     },
     {
-
       key: "libraries",
       label: "Libraries",
       type: "multichoice",
@@ -4056,11 +4080,15 @@ const SettingsPanel = {
     );
     panel.append(header);
 
-    const body = SlideUtils.createElement("div", { className: "ss-settings-body" });
+    const body = SlideUtils.createElement("div", {
+      className: "ss-settings-body",
+    });
     this.FIELDS.forEach((field) => body.append(this.buildRow(field)));
     panel.append(body);
 
-    const footer = SlideUtils.createElement("div", { className: "ss-settings-foot" });
+    const footer = SlideUtils.createElement("div", {
+      className: "ss-settings-foot",
+    });
     footer.append(
       SlideUtils.createElement("button", {
         className: "ss-settings-reset",
@@ -4292,9 +4320,7 @@ const SettingsPanel = {
     this.isOpen = true;
     this.element.classList.add("is-open");
 
-    document
-      .getElementById("slides-container")
-      ?.classList.add("settings-open");
+    document.getElementById("slides-container")?.classList.add("settings-open");
     this.element.setAttribute("aria-hidden", "false");
 
     if (!STATE.slideshow.isPaused) {
@@ -4513,7 +4539,7 @@ const initPageVisibilityHandler = () => {
 };
 
 window.slideshowPure = {
-  CONFIG,
+  CONFIG: CONFIG_HANDLE,
   STATE,
   SlideUtils,
   ApiUtils,
