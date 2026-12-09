@@ -1,4 +1,5 @@
 ﻿<link rel="stylesheet" href="{{AssetBaseUrl}}/slideshowpure.css" />
+<script>window.MediaBarConfig = {{MediaBarConfig}};</script>
 <script defer src="{{AssetBaseUrl}}/slideshowpure.js"></script>
 <script defer>
     if (typeof MediaBarConfigHandler == 'undefined') {
@@ -13,13 +14,13 @@
                     window.slideshowPure.CONFIG.IMAGE_SVG.imdbLogo = config.ImageSvgs.ImdbLogo;
                 }
                 if (config.ImageSvgs.TomatoLogo !== null && config.ImageSvgs.TomatoLogo !== undefined) {
-                    window.slideshowPure.CONFIG.IMAGE_SVG.imdbLogo = config.ImageSvgs.TomatoLogo;
+                    window.slideshowPure.CONFIG.IMAGE_SVG.tomatoLogo = config.ImageSvgs.TomatoLogo;
                 }
                 if (config.ImageSvgs.FreshTomato !== null && config.ImageSvgs.FreshTomato !== undefined) {
-                    window.slideshowPure.CONFIG.IMAGE_SVG.imdbLogo = config.ImageSvgs.FreshTomato;
+                    window.slideshowPure.CONFIG.IMAGE_SVG.freshTomato = config.ImageSvgs.FreshTomato;
                 }
                 if (config.ImageSvgs.RottenTomato !== null && config.ImageSvgs.RottenTomato !== undefined) {
-                    window.slideshowPure.CONFIG.IMAGE_SVG.imdbLogo = config.ImageSvgs.RottenTomato;
+                    window.slideshowPure.CONFIG.IMAGE_SVG.rottenTomato = config.ImageSvgs.RottenTomato;
                 }
                 if (config.ShuffleInterval >= 0) {
                     window.slideshowPure.CONFIG.shuffleInterval = config.ShuffleInterval;
@@ -40,6 +41,8 @@
                     window.slideshowPure.CONFIG.maxMovies = config.MaxMovies;
                 }
                 if (config.MaxTvShows >= 0) {
+                    // Named maxTvShows before slideshowpure.js 6.0
+                    window.slideshowPure.CONFIG.maxSeries = config.MaxTvShows;
                     window.slideshowPure.CONFIG.maxTvShows = config.MaxTvShows;
                 }
                 if (config.MaxItems >= 0) {
@@ -67,6 +70,13 @@
             if (window.slideshowPure && window.slideshowPure.CONFIG && window.ApiClient) {
                 clearInterval(waitingForPluginInterval);
                 
+                // slideshowpure.js 6.0+ reads window.MediaBarConfig (set above) when it loads, before
+                // building any slide and beneath per-browser and URL overrides. Pushing the settings in
+                // again here would undo those overrides, so this is only for older pinned versions.
+                if (typeof window.slideshowPure.applyConfig === 'function') {
+                    return;
+                }
+
                 MediaBarConfigHandler.init().then(r => {
                     console.log('Loaded Media Bar plugin config into plugin javascript');
                 });

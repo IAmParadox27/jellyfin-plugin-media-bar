@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jellyfin.Extensions;
 using Jellyfin.Plugin.MediaBar.Configuration;
@@ -97,11 +98,47 @@ namespace Jellyfin.Plugin.MediaBar.Helpers
 
             string importedHtml = reader
                 .ReadToEnd()
-                .Replace("{{AssetBaseUrl}}", ResolveAssetBaseUrl());
+                .Replace("{{AssetBaseUrl}}", ResolveAssetBaseUrl())
+                .Replace("{{MediaBarConfig}}", SerializeWebConfig());
 
-            string regex = Regex.Replace(payload.Contents!, "(</head>)", $"{importedHtml}$1");
+            // Evaluator rather than a replacement string: the settings can carry "$" (custom SVGs),
+            // which a replacement string would treat as a substitution token.
+            string regex = Regex.Replace(payload.Contents!, "(</head>)", match => importedHtml + match.Value);
 
             return regex;
+        }
+
+        // The admin settings in the shape slideshowpure.js 6.0+ reads from window.MediaBarConfig
+        // when it loads (-1 keeps its default), so they are in place before the first slide is built.
+        // Keys follow its CONFIG names; MaxTvShows is maxSeries there.
+        private static string SerializeWebConfig()
+        {
+            WebConfig config = MediaBarPlugin.Instance.Configuration.WebConfig;
+
+            Dictionary<string, object?> values = new Dictionary<string, object?>
+            {
+                ["imageSvgs"] = new Dictionary<string, string?>
+                {
+                    ["freshTomato"] = config.ImageSvgs.FreshTomato,
+                    ["rottenTomato"] = config.ImageSvgs.RottenTomato,
+                },
+                ["shuffleInterval"] = config.ShuffleInterval,
+                ["retryInterval"] = config.RetryInterval,
+                ["minSwipeDistance"] = config.MinSwipeDistance,
+                ["loadingCheckInterval"] = config.LoadingCheckInterval,
+                ["maxPlotLength"] = config.MaxPlotLength,
+                ["maxMovies"] = config.MaxMovies,
+                ["maxSeries"] = config.MaxTvShows,
+                ["maxItems"] = config.MaxItems,
+                ["preloadCount"] = config.PreloadCount,
+                ["fadeTransitionDuration"] = config.FadeTransitionDuration,
+                ["slideAnimationEnabled"] = config.SlideAnimationEnabled,
+                ["syncPageBackdrop"] = config.SyncPageBackdrop,
+                ["enableTrailers"] = config.EnableTrailers,
+            };
+
+            // The default encoder escapes <, > and &, so the result is safe inside an inline <script>.
+            return JsonSerializer.Serialize(values);
         }
 
         private static string ResolveAssetBaseUrl()
