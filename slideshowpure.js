@@ -20,7 +20,8 @@ const CONFIG = {
   // legacy character cap for the synopsis. The CSS line-clamp does the real work.
   maxPlotLength: 360,
   // how many titles to pull from the library. Items without logo art are dropped after this.
-  maxItems: 50,
+  // Kept at 10 so every title gets its own pagination dot.
+  maxItems: 10,
 
   // movies per run when quotas are on. 0 = off (or none, if maxSeries > 0).
   maxMovies: 0,
@@ -35,8 +36,8 @@ const CONFIG = {
   // slides built ahead of the current one. 1 = next only; >1 also builds the previous.
   preloadCount: 1,
 
-  // upper bound on pagination dots. Fewer titles than this show one dot each.
-  maxDots: 5,
+  // upper bound on pagination dots (never more than 10). Fewer titles than this show one dot each.
+  maxDots: 10,
 
   // leading slides that must include every item type present. 0 = off (plain proportional shuffle).
   mixTypesInFirst: 3,
@@ -147,7 +148,7 @@ const CONFIG_RULES = {
   maxMovies: [0, 500],
   maxSeries: [0, 500],
   preloadCount: [0, 10],
-  maxDots: [1, 40],
+  maxDots: [1, 10],
   mixTypesInFirst: [0, 20],
   fadeTransitionDuration: [0, 5000],
   youtubeApiLoadTimeoutMs: [1000, 60000],
@@ -3012,13 +3013,16 @@ const SlideshowManager = {
     const currentIndex = STATE.slideshow.currentSlideIndex;
     const totalItems = STATE.slideshow.totalItems;
 
-    const activeDotIndex =
-      totalItems <= numDots
-        ? currentIndex
-        : Math.min(
-            numDots - 1,
-            Math.floor((currentIndex / totalItems) * numDots),
-          );
+    // One dot per title while they fit; past that the dots form a window
+    // that follows the current title, so every slide change moves a dot.
+    let activeDotIndex = currentIndex;
+    if (totalItems > numDots) {
+      const start = Math.max(
+        0,
+        Math.min(currentIndex - Math.floor(numDots / 2), totalItems - numDots),
+      );
+      activeDotIndex = currentIndex - start;
+    }
 
     dots.forEach((dot, index) => {
       dot.classList.toggle("active", index === activeDotIndex);
@@ -3796,6 +3800,16 @@ const SlideshowManager = {
     try {
       STATE.slideshow.isLoading = true;
 
+      // Wait for the plugin's server settings (trailers off, item counts...) so the
+      // first slide does not start with the built-in defaults. Capped so a slow or
+      // failing request never keeps the bar empty.
+      if (window.MediaBarConfigReady) {
+        await Promise.race([
+          window.MediaBarConfigReady.catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 5000)),
+        ]);
+      }
+
       mark("items-fetch-start");
 
       const listed = await ApiUtils.fetchListEntries();
@@ -3813,6 +3827,8 @@ const SlideshowManager = {
       mark("items-fetched");
 
       items = this.applySessionOrder(items);
+      // list.txt entries and movie/series quotas can return more than maxItems.
+      items = items.slice(0, CONFIG.maxItems);
 
       STATE.slideshow.loadedItems = {};
       items.forEach((item) => {
@@ -3842,8 +3858,9 @@ const SlideshowManager = {
           this.nextSlide();
         }
       }, CONFIG.shuffleInterval);
+      // Keep the (stopped) timer: updateCurrentSlide starts it once the first
+      // slide is shown. Setting it to null here left the bar stuck on one title.
       STATE.slideshow.slideInterval.stop();
-      STATE.slideshow.slideInterval = null; // Ensure that updateCurrentSlide doesn't restart the timer
 
       await this.updateCurrentSlide(STATE.slideshow.resumeIndex || 0);
     } catch (error) {
