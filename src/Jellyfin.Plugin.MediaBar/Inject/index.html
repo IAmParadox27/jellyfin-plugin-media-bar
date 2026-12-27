@@ -2,6 +2,10 @@
 <script defer src="{{AssetBaseUrl}}/slideshowpure.js"></script>
 <script defer>
     if (typeof MediaBarConfigHandler == 'undefined') {
+        // slideshowpure.js awaits this before loading its items.
+        let resolveMediaBarConfig;
+        window.MediaBarConfigReady = new Promise(function (resolve) { resolveMediaBarConfig = resolve; });
+
         const MediaBarConfigHandler = {
             loadConfig: async function () {
                 return await window.ApiClient.getJSON(window.ApiClient.getUrl("MediaBar/WebConfig"));
@@ -69,7 +73,9 @@
                 
                 MediaBarConfigHandler.init().then(r => {
                     console.log('Loaded Media Bar plugin config into plugin javascript');
-                });
+                }).catch(e => {
+                    console.warn('Media Bar: could not load the plugin config', e);
+                }).finally(() => resolveMediaBarConfig());
             }
         }, 100);
     }
